@@ -221,6 +221,34 @@ TEST_CLASS(RockAssetRefTests, "BRS.Lithos.AssetRef")
 		ASSERT_THAT(IsTrue(HasError(TEXT("a native class is written \"/Script/Module.Class\""))));
 	}
 
+	/** A game build has no field metadata, so the asset itself says whether the ref is a class (T-1390). */
+	TEST_METHOD(InferKind_TakesClassesFromWhatTheRegistryLists)
+	{
+		// As the packaged game of 2026-12-23 listed them: the generated class, but a widget as its Blueprint, a class only the editor has.
+		Index->AddAsset(TEXT("/Game/Proj/BP_Cooked"), TEXT("BlueprintGeneratedClass"));
+		Index->AddAsset(TEXT("/Game/UI/W_Cooked"), TEXT("NoSuchBlueprintClassInAGame"), FString(), true);
+		Lithos::FAssetRefConstraint Infer;
+		Infer.bInferKind = true;
+		FString Error;
+		auto Resolve = [&](const TCHAR* Text, const Lithos::FAssetRefConstraint& Constraint)
+		{
+			FRockAssetRef Ref;
+			Lithos::FAssetRefResult Result;
+			Error.Reset();
+			return Lithos::ResolveAssetRef(&*Index, Text, Constraint, Ref, Result, Error) ? Ref.Path.ToString() : FString(TEXT("refused"));
+		};
+		ASSERT_THAT(AreEqual(FString(TEXT("/Script/Engine.StaticMeshActor")), Resolve(TEXT("/Script/Engine.StaticMeshActor"), Infer)));
+		ASSERT_THAT(AreEqual(FString(TEXT("/Game/Proj/BP_Cooked.BP_Cooked_C")), Resolve(TEXT("/Game/Proj/BP_Cooked"), Infer)));
+		ASSERT_THAT(AreEqual(FString(TEXT("/Game/UI/W_Cooked.W_Cooked_C")), Resolve(TEXT("/Game/UI/W_Cooked"), Infer)));
+		ASSERT_THAT(AreEqual(FString(TEXT("/Game/Weapons/Crossbow/SM_Bolt.SM_Bolt")), Resolve(TEXT("/Game/Weapons/Crossbow/SM_Bolt"), Infer)));
+
+		ASSERT_THAT(AreEqual(FString(TEXT("refused")), Resolve(TEXT("/Script/Engine.NoSuchClassAnywhere"), Infer)));
+		ASSERT_THAT(IsTrue(Error.Contains(TEXT("no native class"))));
+		// Without the flag (the editor) nothing changes.
+		ASSERT_THAT(AreEqual(FString(TEXT("refused")), Resolve(TEXT("/Script/Engine.StaticMeshActor"), Lithos::FAssetRefConstraint())));
+		ASSERT_THAT(AreEqual(FString(TEXT("/Game/Proj/BP_Cooked.BP_Cooked")), Resolve(TEXT("/Game/Proj/BP_Cooked"), Lithos::FAssetRefConstraint())));
+	}
+
 	TEST_METHOD(AliasCycle_IsRefused)
 	{
 		Add(TEXT(R"({ "Mesh": "@Loop.A" })"));

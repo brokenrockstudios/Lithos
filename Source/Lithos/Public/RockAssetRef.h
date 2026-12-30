@@ -23,7 +23,8 @@ class UClass;
  * The conversion step resolves it, checks that the asset exists and is an instance of `RockAssetClass` (a Blueprint whose class derives
  * from it with `RockAssetAsClass`, which also adds `_C`), and fills Path. A native class is looked up in memory instead of the asset
  * resolver, must derive from `RockAssetClass`, and gets no `_C`. Errors carry the file and line of the value.
- * `RockAssetClass` and the class check need editor-only data (the meta); a cooked build resolves and checks existence only.
+ * `RockAssetClass` and the class check need editor-only data (the meta); a cooked build checks existence only, and tells an asset from a
+ * class by what the Asset Registry lists (FAssetRefConstraint::bInferKind). LithosEditor adds every referenced asset to the cook (T-785).
  */
 USTRUCT()
 struct LITHOS_API FRockAssetRef
@@ -65,6 +66,11 @@ namespace Lithos
 		FString Class;
 		/** For a Blueprint: short name of the native class its generated class derives from, when known. Empty otherwise. */
 		FString ParentClass;
+		/**
+		 * The asset is a Blueprint of some kind (the registry has its GeneratedClass tag). Class alone does not say so in a game build: a
+		 * widget Blueprint is listed as `WidgetBlueprint`, an editor class the game does not have (T-1390).
+		 */
+		bool bGeneratesClass = false;
 	};
 
 	/** Folder of experiment content: resolves in the editor and PIE with a warning, never for release (T-790). */
@@ -87,7 +93,7 @@ namespace Lithos
 	class LITHOS_API FAssetIndex : public IAssetResolver
 	{
 	public:
-		void AddAsset(const FString& PackagePath, const FString& ClassName, const FString& ParentClass = FString());
+		void AddAsset(const FString& PackagePath, const FString& ClassName, const FString& ParentClass = FString(), bool bGeneratesClass = false);
 		void AddAlias(const FString& SetAndAlias, const FString& Target);
 
 		virtual bool FindAsset(const FString& PackagePath, FAssetInfo& OutInfo) const override;
@@ -111,6 +117,12 @@ namespace Lithos
 		const UClass* RequiredClass = nullptr;
 		/** The asset is a Blueprint and the ref names its generated class (`_C` is added). */
 		bool bAsClass = false;
+		/**
+		 * The field's meta is not there to say what it takes (a game build has no property metadata, T-1390), so the asset does: a
+		 * Blueprint, or a generated class (what the cooked Asset Registry lists for most Blueprints), becomes a class reference with `_C`,
+		 * and a native class is accepted. The editor has checked the record against the meta, so nothing is lost here.
+		 */
+		bool bInferKind = false;
 	};
 
 	/** Result of ResolveAssetRef beyond the ref itself. */

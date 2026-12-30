@@ -26,7 +26,7 @@ public class LithosTests : ModuleRules
 		// The Content Browser source lives in an Editor module, which game targets don't have. Its tests are guarded by WITH_EDITOR.
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.AddRange(new string[] { "LithosEditor", "ContentBrowserData", "ContentBrowserFileDataSource" });
+			PrivateDependencyModuleNames.AddRange(new string[] { "LithosEditor", "ContentBrowserData", "ContentBrowserFileDataSource", "SourceControl" });
 		}
 	}
 }

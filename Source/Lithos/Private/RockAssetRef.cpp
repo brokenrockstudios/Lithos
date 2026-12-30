@@ -4,6 +4,7 @@
 
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
+#include "Blueprint/BlueprintSupport.h"
 #include "Engine/Blueprint.h"
 #include "Misc/PackageName.h"
 #include "UObject/UObjectGlobals.h"
@@ -84,6 +85,20 @@ namespace Lithos
 				}
 				TArray<FAssetData> Found;
 				Registry->GetAssetsByPackageName(FName(*PackagePath), Found, false, true);
+				if (Found.IsEmpty() && Registry->IsGathering())
+				{
+					// The editor scans the disk in the background while the records load (T-1433), so not found may only mean not read yet.
+					Registry->WaitForPackage(PackagePath);
+					Registry->GetAssetsByPackageName(FName(*PackagePath), Found, false, true);
+				}
+#if WITH_EDITOR
+				if (Found.IsEmpty() && !Registry->IsSearchAllAssets())
+				{
+					// With -game or -server the editor binaries scan the disk after the records have loaded, and nothing is gathering until then (hq HQ-163).
+					Registry->ScanSynchronous({}, { PackagePath }, UE::AssetRegistry::EScanFlags::IgnoreInvalidPathWarning);
+					Registry->GetAssetsByPackageName(FName(*PackagePath), Found, false, true);
+				}
+#endif
 				for (const FAssetData& Asset : Found)
 				{
 					const FString ClassName = Asset.AssetClassPath.GetAssetName().ToString();
@@ -92,6 +107,7 @@ namespace Lithos
 						continue;
 					}
 					OutInfo.Class = ClassName;
+					OutInfo.bGeneratesClass = Asset.TagsAndValues.Contains(FBlueprintTags::GeneratedClassPath);
 					FString Parent;
 					if (Asset.GetTagValue(FName(TEXT("NativeParentClass")), Parent))
 					{
@@ -123,11 +139,12 @@ namespace Lithos
 		return FindFirstObject<UClass>(*Name, EFindFirstObjectOptions::NativeFirst);
 	}
 
-	void FAssetIndex::AddAsset(const FString& PackagePath, const FString& ClassName, const FString& ParentClass)
+	void FAssetIndex::AddAsset(const FString& PackagePath, const FString& ClassName, const FString& ParentClass, bool bGeneratesClass)
 	{
 		FAssetInfo& Info = Assets.FindOrAdd(PackagePath);
 		Info.Class = ClassName;
 		Info.ParentClass = ParentClass;
+		Info.bGeneratesClass = bGeneratesClass;
 	}
 
 	void FAssetIndex::AddAlias(const FString& SetAndAlias, const FString& Target)
@@ -263,7 +280,7 @@ namespace Lithos
 		// the class is looked up in memory (native classes exist from module load on) whenever a resolver is given, like an asset's existence.
 		if (Package.StartsWith(TEXT("/Script/")))
 		{
-			if (!Constraint.bAsClass)
+			if (!Constraint.bAsClass && !Constraint.bInferKind)
 			{
 				OutError = FString::Printf(TEXT("\"%s\" names a native class; this field takes an asset"), *Current);
 				return false;
@@ -292,6 +309,7 @@ namespace Lithos
 			return true;
 		}
 
+		bool bAsClass = Constraint.bAsClass;
 		FAssetInfo Info;
 		if (Resolver)
 		{
@@ -299,6 +317,12 @@ namespace Lithos
 			{
 				OutError = FString::Printf(TEXT("no asset at \"%s\"%s"), *Package, IsAlias(Text) ? *FString::Printf(TEXT(" (named by \"%s\")"), *Text) : TEXT(""));
 				return false;
+			}
+			if (Constraint.bInferKind)
+			{
+				// The cooked registry lists a Blueprint as its generated class (a UClass type) or, for a widget, as the Blueprint itself.
+				const UClass* AssetClass = FindAssetClass(Info.Class);
+				bAsClass |= Info.bGeneratesClass || (AssetClass && AssetClass->IsChildOf(UClass::StaticClass()));
 			}
 			if (Constraint.RequiredClass)
 			{
@@ -334,7 +358,7 @@ namespace Lithos
 		{
 			Object = FPackageName::GetShortName(Package);
 		}
-		if (Constraint.bAsClass)
+		if (bAsClass)
 		{
 			Object += TEXT("_C");
 		}

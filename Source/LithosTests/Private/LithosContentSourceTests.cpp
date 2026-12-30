@@ -12,6 +12,7 @@
 #include "ContentBrowserFileDataSource.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "ISourceControlModule.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/Paths.h"
@@ -299,6 +300,11 @@ TEST_CLASS(LithosContentSourceTests, "BRS.Lithos.ContentSource")
 		FString NewName = TEXT("9x19b");
 		ASSERT_THAT(IsTrue(Source->CanRenameItem(Item, &NewName, nullptr, nullptr)));
 		FContentBrowserItemData Renamed;
+		if (!ISourceControlModule::Get().IsEnabled())
+		{
+			// The engine asks revision control to delete the old file, and logs this before it deletes the file itself.
+			TestRunner->AddExpectedError(TEXT("Revision control is not enabled"), EAutomationExpectedErrorFlags::Contains, 1);
+		}
 		ASSERT_THAT(IsTrue(Source->RenameItem(Item, NewName, Renamed)));
 
 		ASSERT_THAT(IsTrue(Question.Contains(TEXT("Rifle"))));

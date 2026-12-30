@@ -187,6 +187,39 @@ TEST_CLASS(LithosInstancedTests, "BRS.Lithos.Instanced")
 		ASSERT_THAT(IsTrue(HasError(TEXT("nothing to remove"))));
 	}
 
+	/** A game build has no BaseStruct metadata (T-1390); a struct with only the LITHOS_LIST_BASE stands in for it here. */
+	TEST_METHOD(DeclaredBaseWithoutMetadata_FindsShortNamesAndKeepsTheAllowList)
+	{
+		FLithosRegistry Local;
+		FString Error;
+		FLithosTypeDesc Desc;
+		Desc.TypeName = TEXT("Declared");
+		Desc.Struct = FLithosTestDeclaredListDef::StaticStruct();
+		Desc.Folder = TEXT("Declared");
+		ASSERT_THAT(IsTrue(Local.RegisterType(Desc, Error)));
+		Local.AddRoot(LithosInstancedTestsPrivate::InstancedRoot, 0);
+		Local.AddSource(LithosInstancedTestsPrivate::InstancedRoot, TEXT("Declared/A.jsonc"), TEXT(R"({ "Entries": [ { "Type": "Sound", "Volume": 0.5 } ] })"));
+		ASSERT_THAT(IsTrue(Local.Build()));
+		const FLithosTestDeclaredListDef* Def = Local.FindDefinition<FLithosTestDeclaredListDef>(FName(TEXT("A")));
+		ASSERT_THAT(IsTrue(Def != nullptr && Def->Entries.Num() == 1 && Def->Entries[0].GetPtr<FLithosTestEntry_Sound>() != nullptr));
+
+		Local.AddSource(LithosInstancedTestsPrivate::InstancedRoot, TEXT("Declared/B.jsonc"), TEXT(R"({ "Entries": [ { "Type": "LithosTestStray" } ] })"));
+		ASSERT_THAT(IsFalse(Local.Build()));
+		ASSERT_THAT(IsTrue(Local.GetErrors().ContainsByPredicate([](const FLithosError& E) { return E.Message.Contains(TEXT("LithosTestStray is not a LithosTestEntry")); })));
+	}
+
+	TEST_METHOD(Register_MetadataWithoutDeclaredBase_IsRefusedAndNamesTheLineToAdd)
+	{
+		FLithosRegistry Local;
+		FString Error;
+		FLithosTypeDesc Desc;
+		Desc.TypeName = TEXT("Undeclared");
+		Desc.Struct = FLithosTestUndeclaredListDef::StaticStruct();
+		Desc.Folder = TEXT("Undeclared");
+		ASSERT_THAT(IsFalse(Local.RegisterType(Desc, Error)));
+		ASSERT_THAT(IsTrue(Error.Contains(TEXT("LITHOS_LIST_BASE(FLithosTestUndeclaredListDef, Entries, FLithosTestEntry)"))));
+	}
+
 	TEST_METHOD(Register_BareInstancedStructOrListWithoutBase_IsRefused)
 	{
 		FLithosRegistry Local;

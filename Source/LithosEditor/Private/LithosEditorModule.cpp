@@ -12,17 +12,23 @@
 #include "LithosId.h"
 #include "LithosIdCustomization.h"
 #include "LithosContentSource.h"
+#include "LithosCook.h"
 #include "LithosFileDataSource.h"
 #include "LithosRegistry.h"
+#include "UObject/ICookInfo.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 
-/** Shows the game's `Content/Data` in the Content Browser as read-only typed records (T-231). */
+DEFINE_LOG_CATEGORY_STATIC(LogLithosCook, Log, All);
+
+/** Shows the game's `Content/Data` in the Content Browser as read-only typed records (T-231), and adds what they reference to a cook (T-785). */
 class FLithosEditorModule : public IModuleInterface
 {
 public:
 	virtual void StartupModule() override
 	{
+		// Before the return below: the cooker is a commandlet.
+		ModifyCookHandle = UE::Cook::FDelegates::ModifyCook.AddStatic(&FLithosEditorModule::AddToCook);
 		if (!GIsEditor || IsRunningCommandlet())
 		{
 			return;
@@ -61,6 +67,7 @@ public:
 
 	virtual void ShutdownModule() override
 	{
+		UE::Cook::FDelegates::ModifyCook.Remove(ModifyCookHandle);
 		FCoreDelegates::OnPostEngineInit.RemoveAll(this);
 		FPackageName::OnContentPathMounted().Remove(MountHandle);
 		FPackageName::OnContentPathDismounted().Remove(DismountHandle);
@@ -75,6 +82,24 @@ public:
 	}
 
 private:
+	static void AddToCook(UE::Cook::ICookInfo&, TArray<UE::Cook::FPackageCookRule>& Rules)
+	{
+		const FLithosRegistry& Registry = FLithosRegistry::Get();
+		const TArray<FName> Packages = LithosEditor::CollectCookPackages(Registry);
+		for (const FName Package : Packages)
+		{
+			UE::Cook::FPackageCookRule& Rule = Rules.AddDefaulted_GetRef();
+			Rule.PackageName = Package;
+			Rule.InstigatorName = TEXT("Lithos");
+			Rule.CookRule = UE::Cook::EPackageCookRule::AddToCook;
+		}
+		UE_LOG(LogLithosCook, Display, TEXT("Cook: added %d packages that records name (%d definitions)"), Packages.Num(), Registry.NumDefinitions());
+		if (Registry.HasErrors())
+		{
+			UE_LOG(LogLithosCook, Warning, TEXT("Cook: %d record errors; the assets those records name are not added to the cook"), Registry.GetErrors().Num());
+		}
+	}
+
 	void AddContentPath(const FString& AssetPath, const FString& FileSystemPath)
 	{
 		FName MountPath;
@@ -108,6 +133,7 @@ private:
 
 	TStrongObjectPtr<ULithosFileDataSource> DataSource;
 	TMap<FString, FName> PluginMounts; // content path ("/MyPlugin/") to its mount
+	FDelegateHandle ModifyCookHandle;
 	FDelegateHandle MountHandle;
 	FDelegateHandle DismountHandle;
 };

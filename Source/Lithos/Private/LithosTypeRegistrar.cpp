@@ -10,6 +10,13 @@ namespace LithosTypeRegistrarPrivate
 		static TArray<const Lithos::FSelfRegisteredType*> List;
 		return List;
 	}
+
+	/** As Pending: exists whichever static initializer runs first. */
+	TArray<const Lithos::FListBaseDecl*>& ListBases()
+	{
+		static TArray<const Lithos::FListBaseDecl*> List;
+		return List;
+	}
 }
 
 namespace Lithos
@@ -33,6 +40,29 @@ namespace Lithos
 			Result.Add(*Type);
 		}
 		return Result;
+	}
+
+	FListBaseRegistrar::FListBaseRegistrar(const FListBaseDecl& InDecl)
+		: Decl(InDecl)
+	{
+		LithosTypeRegistrarPrivate::ListBases().Add(&Decl);
+	}
+
+	FListBaseRegistrar::~FListBaseRegistrar()
+	{
+		LithosTypeRegistrarPrivate::ListBases().Remove(&Decl);
+	}
+
+	const UScriptStruct* GetDeclaredListBase(const UStruct* Struct, FName Field)
+	{
+		for (const FListBaseDecl* Decl : LithosTypeRegistrarPrivate::ListBases())
+		{
+			if (Field == Decl->Field && Struct == Decl->GetStruct())
+			{
+				return Decl->GetBase();
+			}
+		}
+		return nullptr;
 	}
 
 	bool SyncSelfRegisteredTypes(FLithosRegistry& Registry, TSet<FName>& InOutOwned, FString& OutError)

@@ -7,6 +7,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "RockAssetRef.h"
+#include "LithosTypeRegistrar.h"
 #include "LithosValue.h"
 #include "GameplayTagsManager.h"
 #include "StructUtils/InstancedStruct.h"
@@ -64,15 +65,22 @@ namespace Lithos
 
 	namespace LithosConvertPrivate
 	{
+		/** Empty in a game build, which has no property metadata: whatever a record needs at runtime must not depend on it alone. */
 		FString MetaOf(const FProperty* Property, const TCHAR* Key)
 		{
-#if WITH_EDITORONLY_DATA
+#if WITH_METADATA
 			if (Property->HasMetaData(FName(Key)))
 			{
 				return Property->GetMetaData(FName(Key));
 			}
 #endif
 			return FString();
+		}
+
+		/** "FMyStruct" for the struct MyStruct. */
+		FString CppName(const UStruct* Struct)
+		{
+			return Struct ? Struct->GetPrefixCPP() + Struct->GetName() : FString();
 		}
 
 		bool IsInstancedStructProperty(const FProperty* Property)
@@ -93,7 +101,7 @@ namespace Lithos
 		const FString Name = MetaOf(List, TEXT("BaseStruct"));
 		if (Name.IsEmpty())
 		{
-			return nullptr;
+			return GetDeclaredListBase(List->GetOwnerStruct(), List->GetFName());
 		}
 		const UScriptStruct* Found = Name.Contains(TEXT("/")) ? FindObject<UScriptStruct>(nullptr, *Name) : UClass::TryFindTypeSlow<UScriptStruct>(Name);
 		if (!Found)
@@ -171,14 +179,19 @@ namespace Lithos
 					OutError = BaseError;
 					return false;
 				}
-#if WITH_EDITORONLY_DATA
 				if (!Base)
 				{
-					OutError = FString::Printf(TEXT("%s: a list of FInstancedStruct needs meta=(BaseStruct=...) naming the structs it allows"), *Property->GetName());
+					OutError = FString::Printf(TEXT("%s: a list of FInstancedStruct needs meta=(BaseStruct=...) naming the structs it allows, and LITHOS_LIST_BASE for game builds"), *Property->GetName());
+					return false;
+				}
+				// The meta is all the editor needs, so a missing declaration would first show in a packaged game (T-1390).
+				if (GetDeclaredListBase(Property->GetOwnerStruct(), Property->GetFName()) != Base)
+				{
+					OutError = FString::Printf(TEXT("%s: BaseStruct is not there in a game build; add LITHOS_LIST_BASE(%s, %s, %s) to the struct's .cpp"),
+						*Property->GetName(), *CppName(Property->GetOwnerStruct()), *Property->GetName(), *CppName(Base));
 					return false;
 				}
 				// The choices are checked one by one by GetInstancedChoices, which leaves out those a record cannot hold.
-#endif
 				return true;
 			}
 			if (IsInstancedStructProperty(Property))
@@ -411,6 +424,7 @@ namespace Lithos
 				return;
 			}
 			FAssetRefConstraint Constraint;
+			Constraint.bInferKind = !WITH_METADATA;
 			const FString ClassName = MetaOf(MetaOwner, TEXT("RockAssetClass"));
 			if (!ClassName.IsEmpty())
 			{
@@ -486,7 +500,7 @@ namespace Lithos
 						continue;
 					}
 				}
-				// Without metadata (staged build) this is the only check; with it, it keeps out a child that holds what a record cannot.
+				// Keeps out a child of the base that holds what a record cannot.
 				FString StructError;
 				if (!ValidateStructType(Struct, StructError))
 				{
@@ -701,6 +715,16 @@ namespace Lithos
 			}
 		}
 
+		/** Property was found by Key, ignoring case. Where names keep their case, a wrong one is refused; a game build cannot tell (`states` may print for `States`, T-1390). */
+		bool IsFieldNamed(const FProperty& Property, const FString& Key)
+		{
+#if WITH_CASE_PRESERVING_NAME
+			return Property.GetName().Equals(Key, ESearchCase::CaseSensitive);
+#else
+			return true;
+#endif
+		}
+
 		void ConvertStruct(FConvertContext& Context, const FRockJsonNode& Node, const UScriptStruct* Struct, void* Data, const FString& Path, const TCHAR* SkipKey)
 		{
 			if (!Expect(Context, Node, Path, FRockJsonNode::EType::Object))
@@ -716,7 +740,7 @@ namespace Lithos
 				}
 				const FString FieldPath = Path.IsEmpty() ? Key : Path + TEXT(".") + Key;
 				const FProperty* Property = Struct->FindPropertyByName(FName(*Key, FNAME_Find));
-				if (!Property || !Property->GetName().Equals(Key, ESearchCase::CaseSensitive))
+				if (!Property || !IsFieldNamed(*Property, Key))
 				{
 					FString Hint;
 					if (Property)

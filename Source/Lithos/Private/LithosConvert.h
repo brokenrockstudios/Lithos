@@ -31,8 +31,8 @@ namespace Lithos
 	bool IsInstancedList(const FProperty* Property);
 
 	/**
-	 * The `BaseStruct` of an instanced list. Null with an empty OutError when the metadata is not there (editor-only data, so a
-	 * staged game build cannot enforce the allow-list); null with an error when it names no struct.
+	 * The struct the entries of an instanced list must derive from: its `BaseStruct` metadata, or in a game build, which has none, what
+	 * LITHOS_LIST_BASE declared. Null with an empty OutError when there is neither; null with an error when the metadata names no struct.
 	 */
 	const UScriptStruct* ResolveInstancedBase(const FProperty* List, FString& OutError);
 

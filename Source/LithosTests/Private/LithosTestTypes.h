@@ -248,6 +248,38 @@ struct FLithosTestAssetDef
 	FRockAssetRef Any;
 };
 
+/** Entries of FLithosTestCookDef; their own base, so the entry lists of the other tests stay as they are. */
+USTRUCT()
+struct FLithosTestCookEntry
+{
+	GENERATED_BODY()
+};
+
+USTRUCT()
+struct FLithosTestCookEntry_Asset : public FLithosTestCookEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FRockAssetRef Asset;
+};
+
+/** An asset reference in every place a record can hold one (T-785). */
+USTRUCT()
+struct FLithosTestCookDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	FLithosTestAssetDef Assets;
+
+	UPROPERTY()
+	TMap<FName, FRockAssetRef> ByName;
+
+	UPROPERTY(meta=(BaseStruct="/Script/LithosTests.LithosTestCookEntry"))
+	TArray<FInstancedStruct> Entries;
+};
+
 namespace LithosTest
 {
 	extern const FName TagAlpha;
@@ -326,6 +358,26 @@ struct FLithosTestBareInstancedDef
 
 	UPROPERTY()
 	FInstancedStruct Entry;
+};
+
+/** What a game build sees: no BaseStruct (it has no metadata), only the LITHOS_LIST_BASE in the .cpp (T-1390). */
+USTRUCT()
+struct FLithosTestDeclaredListDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY()
+	TArray<FInstancedStruct> Entries;
+};
+
+/** BaseStruct without a LITHOS_LIST_BASE: fine in the editor, broken in a game build, so refused. */
+USTRUCT()
+struct FLithosTestUndeclaredListDef
+{
+	GENERATED_BODY()
+
+	UPROPERTY(meta=(BaseStruct="/Script/LithosTests.LithosTestEntry"))
+	TArray<FInstancedStruct> Entries;
 };
 
 /** A list without BaseStruct is not allowed in a record. */

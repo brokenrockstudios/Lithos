@@ -2,6 +2,24 @@
 
 Version format `YYMM.DDRR` (year, month, day, revision of that day). Newest first. Keep entries to one line where possible.
 
+## 2612.2501
+
+- Fixed (T-1470): a start with `-game` or `-server` from the editor binaries refused most records with "no asset at", because the disk is scanned only after they load; the resolver reads the one file. Test: `GameStart.Records` (game, run by name).
+
+## 2612.2402
+
+- Fixed (T-1433): records that load while the editor is still scanning the disk no longer fail with "no asset at" for an asset that exists; the resolver waits for that one asset. Test in `BRS.Lithos.AssetRegistryResolver`.
+
+## 2612.2401
+
+- Tests: the Content Browser rename test also passes with revision control off in the editor, where the engine logs an error (hq HQ-129).
+
+## 2612.2301
+
+- T-785: every asset a record names with an `FRockAssetRef` is added to the cook (`LithosEditor::CollectCookPackages`, bound to `ModifyCook`); before, an asset only a record named was missing from a packaged game. Native classes and `/Game/RAW` are left out.
+- Fixed (T-1390): records that build in the editor were refused in a packaged game, which has no property metadata and does not keep the case of names. Class fields take `/Script/...` there and Blueprint classes, widgets included, get their `_C` (`FAssetRefConstraint::bInferKind`, `FAssetInfo::bGeneratesClass`), and a field name is no longer compared by case there.
+- **Breaking (T-1390):** a `TArray<FInstancedStruct>` in a record type needs `LITHOS_LIST_BASE(FStruct, Field, FBase)` in the struct's `.cpp` as well as `meta=(BaseStruct=...)`; registering the type fails without it, with the line to add. New `Lithos::GetDeclaredListBase`. The allow-list now holds in a packaged game too. Tests `BRS.Lithos.Cook`, `Instanced`, `AssetRef`, `AssetRegistryResolver`.
+
 ## 2612.1901
 
 - T-1063: renamed from RockData to its public name, Lithos (decided in T-1051). Plugin folder, `.uplugin` and modules (`Lithos`, `LithosEditor`, `LithosTests`), `LITHOS_API`/`LITHOSEDITOR_API`, every `FRockData*`/`URockData*`/`ERockData*` type to `FLithos*`/`ULithos*`/`ELithos*`, namespace `RockData::` to `Lithos::`, `ROCKDATA_DEFINE_TYPE`/`ROCKDATA_VALUE_INPUTS` to `LITHOS_*`, log categories `LogLithos*`, console commands `Lithos.List`/`Show`/`WriteSchemas`/`WriteAssetIndex`, the example tags `Lithos.Example.Kind.*`, and tests `BRS.Lithos.*`. No redirects: assets that stored a `/Script/RockData.*` type must be fixed by hand. Types without RockData in their name (`FRockAssetRef`, `FRockJsonNode`, `FRockAssetSet*Definition`) keep their names. Older entries below use the old name.

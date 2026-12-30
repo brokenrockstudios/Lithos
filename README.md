@@ -24,7 +24,7 @@ UPROPERTY(EditAnywhere, meta=(RockAssetClass="StaticMesh")) FRockAssetRef Mesh;
 UPROPERTY(EditAnywhere, meta=(RockAssetClass="Actor", RockAssetAsClass=true)) FRockAssetRef ProjectileClass; // a Blueprint deriving from Actor; the path gets _C
 ```
 
-The ref is resolved and class-checked when the definition is built (against the Asset Registry; `FLithosRegistry::SetAssetResolver` swaps it). An error names the file and line. An alias cycle, an unknown alias, a missing asset and a wrong class are errors. A path under `/Game/RAW` resolves with a warning ("experiment, promote before release"). The class check needs editor-only data (the meta); a cooked build checks the form and that the asset exists.
+The ref is resolved and class-checked when the definition is built (against the Asset Registry; `FLithosRegistry::SetAssetResolver` swaps it). An error names the file and line. An alias cycle, an unknown alias, a missing asset and a wrong class are errors. A path under `/Game/RAW` resolves with a warning ("experiment, promote before release"). The class check needs editor-only data (the meta); a cooked build checks the form and that the asset exists, and takes a Blueprint as its class (`_C`). An asset only a record names is added to the cook.
 
 ### Convention: `Assets` last
 
